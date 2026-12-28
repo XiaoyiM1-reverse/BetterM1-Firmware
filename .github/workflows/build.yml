@@ -12,7 +12,11 @@ jobs:
       - run: cmake --build --preset arm-release
       - name: Check linked SDK and reset vector
         run: |
-          arm-none-eabi-readelf -hl build/arm-release/MAIN.ELF
-          arm-none-eabi-nm build/arm-release/MAIN.ELF > symbols.txt
-          grep -q '^00000000 T _start$' symbols.txt
-          grep -q ' T m1_timer_elapsed$' symbols.txt
+          cd build/arm-release
+          for report in MAIN.map MAIN.lst MAIN.sym MAIN.readelf.txt; do test -s "$report"; done
+          grep -q '^00000000 T _start$' MAIN.sym
+          grep -q ' T m1_timer_elapsed$' MAIN.sym
+          grep -q ' D data_cookie$' MAIN.sym
+          grep -q ' R firmware_version$' MAIN.sym
+          grep -q ' B boot_marker$' MAIN.sym
+          python3 ../../tests/check_elf.py MAIN.ELF
