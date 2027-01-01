@@ -1,30 +1,35 @@
 cmake_minimum_required(VERSION 3.21)
 project(BetterM1Firmware LANGUAGES C ASM)
-
 if(NOT CMAKE_C_COMPILER MATCHES "arm-none-eabi")
-  message(FATAL_ERROR "Use cmake --preset arm-release or arm-local")
+  message(FATAL_ERROR "Use cmake --preset arm-local or arm-release")
+endif()
+if(DEFINED FW_PROFILE OR DEFINED FW_VERIFY_MODEL)
+  message(FATAL_ERROR "Obsolete build tree. Configure the product in a fresh directory.")
 endif()
 
-include(FetchContent)
-FetchContent_Declare(betterm1_sdk
-  GIT_REPOSITORY https://github.com/XiaoyiM1-reverse/BetterM1-SDK.git
-  GIT_TAG 5a34f5dddcf6dd92bf208eed493ea90259cbea55)
-FetchContent_MakeAvailable(betterm1_sdk)
-message(STATUS "BetterM1-SDK source: ${betterm1_sdk_SOURCE_DIR}")
+add_library(firmware_core STATIC startup/reset.S app/boot.c app/main.c)
+target_compile_options(firmware_core PRIVATE -Wall -Wextra -Werror)
 
-add_executable(firmware startup/reset.S app/main.c)
-target_link_libraries(firmware PRIVATE BetterM1::BSP)
-target_compile_options(firmware PRIVATE -Wall -Wextra -Werror)
-set(layout "${CMAKE_CURRENT_SOURCE_DIR}/linker/model.ld")
-set_target_properties(firmware PROPERTIES OUTPUT_NAME MAIN SUFFIX .ELF LINK_DEPENDS "${layout}")
-target_link_options(firmware PRIVATE -nostdlib -Wl,--gc-sections,--build-id=none
-  "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/MAIN.map" "-T${layout}")
-
-# Capture binutils output without relying on shell redirection or host locale.
-set(reports "${CMAKE_CURRENT_SOURCE_DIR}/cmake/reports.cmake")
-set_property(TARGET firmware APPEND PROPERTY LINK_DEPENDS "${reports}")
-add_custom_command(TARGET firmware POST_BUILD
-  BYPRODUCTS MAIN.map MAIN.lst MAIN.sym MAIN.readelf.txt
-  COMMAND "${CMAKE_COMMAND}" "-DOBJDUMP=${CMAKE_OBJDUMP}" "-DNM=${CMAKE_NM}"
-          "-DREADELF=${CMAKE_READELF}" "-DELF=$<TARGET_FILE:firmware>" -P "${reports}"
-  VERBATIM)
+# The board supplies the application and the final physical memory map together.
+set(FW_BOARD_DIR "" CACHE PATH "Board integration directory with board.cmake and firmware.ld")
+if(FW_BOARD_DIR)
+  set(layout "${FW_BOARD_DIR}/firmware.ld")
+  if(NOT EXISTS "${layout}" OR NOT EXISTS "${FW_BOARD_DIR}/board.cmake")
+    message(FATAL_ERROR "Board integration requires firmware.ld and board.cmake")
+  endif()
+  add_executable(firmware)
+  include("${FW_BOARD_DIR}/board.cmake")
+  target_link_libraries(firmware PRIVATE firmware_core)
+  target_compile_options(firmware PRIVATE -Wall -Wextra -Werror)
+  set(reports "${CMAKE_CURRENT_SOURCE_DIR}/cmake/reports.cmake")
+  set_target_properties(firmware PROPERTIES OUTPUT_NAME MAIN SUFFIX .ELF LINK_DEPENDS "${layout};${reports}")
+  target_link_options(firmware PRIVATE -nostdlib -Wl,-u,_start,--gc-sections,--build-id=none
+    "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/MAIN.map" "-T${layout}")
+  add_custom_command(TARGET firmware POST_BUILD
+    BYPRODUCTS MAIN.map MAIN.lst MAIN.sym MAIN.readelf.txt
+    COMMAND "${CMAKE_COMMAND}" "-DOBJDUMP=${CMAKE_OBJDUMP}" "-DNM=${CMAKE_NM}"
+            "-DREADELF=${CMAKE_READELF}" "-DELF=$<TARGET_FILE:firmware>" -P "${reports}"
+    VERBATIM)
+else()
+  message(STATUS "Building firmware_core only; no board selected")
+endif()

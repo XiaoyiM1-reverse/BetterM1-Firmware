@@ -8,11 +8,7 @@
       "toolchainFile": "${sourceDir}/cmake/arm-none-eabi.cmake",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel" }
     },
-    {
-      "name": "arm-local",
-      "inherits": "arm-release",
-      "cacheVariables": { "FETCHCONTENT_SOURCE_DIR_BETTERM1_SDK": "${sourceDir}/../BetterM1-SDK" }
-    }
+    { "name": "arm-local", "inherits": "arm-release" }
   ],
   "buildPresets": [
     { "name": "arm-release", "configurePreset": "arm-release" },
